@@ -1,52 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Archive, ShieldCheck, Radio, AlertCircle, RotateCcw } from "lucide-react";
-import type { AppLanguageCode } from "@/lib/languages";
+import { Flame, UtensilsCrossed, Award, AlertCircle, Droplets, ShieldCheck } from "lucide-react";
+import { LANGUAGE_MAP, SUPPORTED_LANGUAGES, type AppLanguageCode } from "@/lib/languages";
 import {
-  clearAllLocalSessions,
-  deleteSessionLocally,
-  loadSavedSessions,
-  saveSessionLocally,
+  addMealToSankalp,
+  clearAllSankalpData,
+  createEmptySankalp,
+  loadSankalpState,
+  saveSankalpState,
 } from "@/lib/storage";
-import type {
-  BudgetSnapshot,
-  PlatformDraft,
-  PlatformId,
-  PrismAudit,
-  SavedSession,
-  SourceSegment,
-  TonePreset,
-} from "@/lib/types";
-import { VoiceRecorder } from "@/components/VoiceRecorder";
-import { FollowUpCard } from "@/components/FollowUpCard";
-import { DraftWorkspace } from "@/components/DraftWorkspace";
-import { BroadcastStudio } from "@/components/BroadcastStudio";
-import { DraftHistoryDialog } from "@/components/DraftHistoryDialog";
+import type { ActiveTab, BudgetSnapshot, DailySankalpState, GeneratedWorkout, MealAnalysis } from "@/lib/types";
+import { SuryaMandala, ToranDivider } from "@/components/IndianOrnament";
+import { VyayamStage } from "@/components/VyayamStage";
+import { ThaliScanner } from "@/components/ThaliScanner";
+import { SankalpShrine } from "@/components/SankalpShrine";
 
-export default function BolPostStudioPage() {
+export default function VyayamShalaHome() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>("vyayam");
   const [languageCode, setLanguageCode] = useState<AppLanguageCode>("hi-IN");
-  const [vocabulary, setVocabulary] = useState<string[]>(["BolPost", "Sarvam AI"]);
-  const [segments, setSegments] = useState<SourceSegment[]>([]);
-  const [followUpQuestion, setFollowUpQuestion] = useState<string | null>(null);
-  const [followUpAngle, setFollowUpAngle] = useState<string | null>(null);
-  const [isLoadingFollowUp, setIsLoadingFollowUp] = useState(false);
-
-  const [tone, setTone] = useState<TonePreset>("builder");
-  const [includeHackathonTags, setIncludeHackathonTags] = useState(false);
-  const [isDrafting, setIsDrafting] = useState(false);
-  const [drafts, setDrafts] = useState<PlatformDraft[]>([]);
-  const [activePlatform, setActivePlatform] = useState<PlatformId>("x_post");
-  const [localizations, setLocalizations] = useState<Partial<Record<AppLanguageCode, string>>>({});
-
-  const [sessionId, setSessionId] = useState<string>(() => `sess-${Date.now()}`);
-  const [savedSessions, setSavedSessions] = useState<SavedSession[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [sankalp, setSankalp] = useState<DailySankalpState>(() => createEmptySankalp());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
 
   useEffect(() => {
-    setSavedSessions(loadSavedSessions());
+    setSankalp(loadSankalpState());
     fetch("/api/budget")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -55,322 +33,235 @@ export default function BolPostStudioPage() {
       .catch(() => {});
   }, []);
 
-  const combinedSpokenSource = segments.map((s) => s.cleanedText).join("\n\n").trim();
-
-  async function handleCapturedSegment(segment: SourceSegment, autoFollowUp: boolean) {
-    const nextSegments = [segment];
-    setSegments(nextSegments);
-    setLanguageCode(segment.languageCode);
-    setDrafts([]);
-    setLocalizations({});
-    setFollowUpQuestion(null);
-    setFollowUpAngle(null);
-    setSessionId(`sess-${Date.now()}`);
-    setErrorMsg(null);
-
-    if (!autoFollowUp) return;
-
-    setIsLoadingFollowUp(true);
-    try {
-      const res = await fetch("/api/followup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          transcript: segment.cleanedText,
-          languageCode: segment.languageCode,
-          vocabulary,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not create follow-up question.");
-      setFollowUpQuestion(data.question);
-      setFollowUpAngle(data.angle);
-      if (data.budget) setBudget(data.budget);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Follow-up prompt failed.");
-    } finally {
-      setIsLoadingFollowUp(false);
-    }
-  }
-
-  function handleAddFollowUpSegment(seg: SourceSegment) {
-    setSegments((prev) => [...prev.filter((s) => s.role !== "followup_answer"), seg]);
-  }
-
-  async function generateDrafts(strictRepair = false, toneOverride?: TonePreset, tagsOverride?: boolean) {
-    if (!combinedSpokenSource) return;
-    setIsDrafting(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          spokenSource: combinedSpokenSource,
-          languageCode,
-          vocabulary,
-          tone: toneOverride ?? tone,
-          includeHackathonTags: tagsOverride ?? includeHackathonTags,
-          strictRepair,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not draft posts.");
-
-      const nextDrafts: PlatformDraft[] = data.drafts || [];
-      setDrafts(nextDrafts);
-      setLocalizations({});
-      if (data.budget) setBudget(data.budget);
-
-      // Persist cleanly to local browser vault only
-      const saved: SavedSession = {
-        id: sessionId,
-        createdAt: new Date().toISOString(),
-        primaryLanguage: languageCode,
-        vocabulary,
-        segments,
-        followUpQuestion: followUpQuestion || undefined,
-        drafts: nextDrafts,
-        localizations: {},
+  function handleWorkoutComplete(wk: GeneratedWorkout) {
+    setSankalp((prev) => {
+      const next: DailySankalpState = {
+        ...prev,
+        workoutsCompleted: prev.workoutsCompleted + 1,
+        totalWorkoutMinutes: prev.totalWorkoutMinutes + wk.totalMinutes,
+        lastWorkoutTitle: wk.title,
       };
-      setSavedSessions(saveSessionLocally(saved));
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Could not generate drafts.");
-    } finally {
-      setIsDrafting(false);
-    }
+      saveSankalpState(next);
+      return next;
+    });
   }
 
-  function handleUpdateDraftText(platform: PlatformId, text: string) {
-    setDrafts((prev) => prev.map((d) => (d.platform === platform ? { ...d, text } : d)));
-    if (platform === activePlatform) {
-      setLocalizations({});
-    }
+  function handleMealLogged(meal: MealAnalysis) {
+    setSankalp((prev) => addMealToSankalp(prev, meal));
   }
 
-  function handleUpdateDraftAudit(platform: PlatformId, audit: PrismAudit) {
-    setDrafts((prev) => prev.map((d) => (d.platform === platform ? { ...d, audit } : d)));
+  function handleAddWater() {
+    setSankalp((prev) => {
+      const next = { ...prev, waterGlasses: Math.min(16, prev.waterGlasses + 1) };
+      saveSankalpState(next);
+      return next;
+    });
   }
 
-  function handleResetSession() {
-    setSegments([]);
-    setFollowUpQuestion(null);
-    setFollowUpAngle(null);
-    setDrafts([]);
-    setLocalizations({});
-    setErrorMsg(null);
-    setSessionId(`sess-${Date.now()}`);
-  }
-
-  function handleLoadSavedSession(sess: SavedSession) {
-    setSessionId(sess.id);
-    setLanguageCode(sess.primaryLanguage);
-    setVocabulary(sess.vocabulary);
-    setSegments(sess.segments);
-    setFollowUpQuestion(sess.followUpQuestion ?? null);
-    setDrafts(sess.drafts);
-    setLocalizations(sess.localizations || {});
-    setActivePlatform(sess.drafts[0]?.platform ?? "x_post");
-    setErrorMsg(null);
-  }
-
-  const activeDraft = drafts.find((d) => d.platform === activePlatform) ?? drafts[0];
+  const totalProtein = sankalp.meals.reduce((s, m) => s + m.totalProteinGrams, 0);
 
   return (
-    <div className="min-h-dvh bg-[#f4f6f9] text-slate-900">
+    <div className="min-h-dvh">
       <a
-        href="#studio-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
+        href="#courtyard-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-[#c83e2b] focus:px-4 py-2 text-xs font-bold text-white"
       >
-        Skip to studio
+        Skip to VyayamShala courtyard
       </a>
 
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 text-white">
-              <Radio className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight text-slate-900 sm:text-lg">
-                  BolPost
-                </h1>
-                <span className="hidden rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 sm:inline-block">
-                  11 Indian languages
-                </span>
+      {/* Royal Peacock-Indigo & Temple Brass Hero Pavilion */}
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#0e1e38] via-[#143054] to-[#1a4c66] text-[#fffdf7]">
+        {/* Decorative rotating Surya mandala on right */}
+        <SuryaMandala className="animate-mandala pointer-events-none absolute -right-12 -top-12 h-64 w-64 opacity-70 sm:h-80 sm:w-80" />
+
+        <div className="relative mx-auto max-w-6xl px-4 pb-7 pt-5 sm:px-6 sm:pt-7">
+          {/* Top Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-[#f5b82e] bg-gradient-to-br from-[#c83e2b] to-[#9e2a1b] shadow-md">
+                <Flame className="h-6 w-6 text-[#f5b82e]" aria-hidden="true" />
               </div>
-              <p className="text-xs text-slate-500">
-                Speak once. Publish honest, Prism-verified posts.
-              </p>
+              <div>
+                <div className="flex items-baseline gap-2.5">
+                  <h1 className="font-display text-2xl tracking-wide text-[#f5b82e] sm:text-3xl">
+                    VyayamShala
+                  </h1>
+                  <span className="font-serif-accent text-base text-amber-100/90 sm:text-lg">
+                    व्यायामशाला
+                  </span>
+                </div>
+                <p className="text-xs text-amber-100/80">
+                  Classical Indian Akhada Guru &amp; Thali Nutrition Coach · 11 Indian Languages
+                </p>
+              </div>
+            </div>
+
+            {/* Live Today's Sankalp Strip */}
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#f5b82e]/50 bg-white/10 px-3 py-1 text-[#f5b82e]">
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                {sankalp.workoutsCompleted} Vyayam
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/40 bg-emerald-500/20 px-3 py-1 text-emerald-100">
+                <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden="true" />
+                {totalProtein}g / {sankalp.proteinTargetGrams}g Protein
+              </span>
+              <button
+                type="button"
+                onClick={handleAddWater}
+                className="inline-flex items-center gap-1 rounded-full border border-sky-300/40 bg-sky-500/20 px-3 py-1 text-sky-100 hover:bg-sky-500/30"
+              >
+                <Droplets className="h-3.5 w-3.5" aria-hidden="true" />
+                {sankalp.waterGlasses}/8 Pani +
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {segments.length > 0 && (
-              <button
-                type="button"
-                onClick={handleResetSession}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                New note
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setHistoryOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-            >
-              <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-              Saved ({savedSessions.length})
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main id="studio-main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        {/* Crisp Hero Intro */}
-        <div className="mb-6 flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 md:flex-row md:items-end">
-          <div className="max-w-2xl">
-            <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-              Say what you actually did. Leave with posts you can stand behind.
+          {/* Pavilion Headline + 11-Language Selector */}
+          <div className="mt-6 max-w-3xl">
+            <h2 className="font-serif-accent text-2xl font-bold leading-snug text-white sm:text-4xl">
+              Train like an Akhada. Eat your real Indian thali. Stay consistent in your own language.
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Talk for 20 seconds in Hindi, Tamil, Telugu, Bengali, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia,
-              or English. BolPost cleans your voice note, asks one sharp follow-up, audits every claim with Sarvam Prism
-              so zero facts are invented, and exports native-language voiceovers and quote cards.
+            <p className="mt-2 text-sm text-amber-100/85">
+              Speak your energy or knee ache for a Prism-safe workout with brass bell rounds, or snap a photo of your
+              roti-dal-idli plate for an instant protein check — voiced live by Sarvam AI in{" "}
+              <strong className="text-[#f5b82e]">{LANGUAGE_MAP[languageCode].nativeName}</strong>.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-900">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              Zero invented facts
-            </span>
-            <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-medium">
-              6 Sarvam AI APIs
-            </span>
+          {/* Vibrant 11-Language Switcher Bar */}
+          <div className="mt-5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Choose Guru language">
+            {SUPPORTED_LANGUAGES.map((lang) => {
+              const selected = lang.code === languageCode;
+              return (
+                <button
+                  key={lang.code}
+                  type="button"
+                  onClick={() => setLanguageCode(lang.code)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition-all ${
+                    selected
+                      ? "bg-[#f5b82e] text-[#122646] shadow-sm ring-2 ring-white/50"
+                      : "border border-amber-200/25 bg-white/10 text-amber-50 hover:bg-white/20"
+                  }`}
+                >
+                  {lang.nativeName}
+                </button>
+              );
+            })}
           </div>
         </div>
+
+        {/* Ornamental Scalloped Kumkum & Gold Toran Divider */}
+        <ToranDivider />
+      </header>
+
+      {/* Main Sandalwood Courtyard Workspace */}
+      <main id="courtyard-main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        {/* Three Iconic Pillars Navigation */}
+        <nav aria-label="VyayamShala rooms" className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div role="tablist" className="inline-flex flex-wrap gap-2 rounded-2xl border border-[#c9922e]/45 bg-[#fffdf7] p-1.5 shadow-xs">
+            {[
+              { id: "vyayam" as const, label: "Vyayam Akhada", sub: "Live Workout", icon: Flame },
+              { id: "aahar" as const, label: "Aahar Thali", sub: "Photo & Voice Food", icon: UtensilsCrossed },
+              { id: "sankalp" as const, label: "Sankalp & Poster", sub: "Streak & Share Card", icon: Award },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-left transition-all ${
+                    active
+                      ? "bg-gradient-to-r from-[#c83e2b] to-[#a82d1d] text-white shadow-sm"
+                      : "text-[#24140d] hover:bg-[#faf1e1]"
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 ${active ? "text-[#f5b82e]" : "text-[#c83e2b]"}`}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <span className="block text-sm font-bold leading-none">{tab.label}</span>
+                    <span className={`mt-0.5 block text-[11px] ${active ? "text-amber-100" : "text-[#6b4e3d]"}`}>
+                      {tab.sub}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden items-center gap-1.5 rounded-full border border-[#157a54]/30 bg-emerald-50/90 px-3 py-1.5 text-xs font-bold text-[#157a54] sm:inline-flex">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            Sarvam Prism Pain &amp; Nutrition Safety Guard Active
+          </div>
+        </nav>
 
         {/* Global Error Banner */}
         {errorMsg && (
           <div
             role="alert"
-            className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+            className="mb-5 flex items-start justify-between gap-3 rounded-2xl border-2 border-[#c83e2b] bg-red-50 px-4 py-3 text-sm text-[#7f1d1d]"
           >
             <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#c83e2b]" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
             <button
               type="button"
               onClick={() => setErrorMsg(null)}
-              className="text-xs font-semibold text-red-800 underline"
+              className="text-xs font-bold underline"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {/* Two-Column Studio Desk on Desktop, Single Flow on Mobile */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left Column: Capture & Interview Rail */}
-          <div className="space-y-6 lg:col-span-5">
-            <VoiceRecorder
-              languageCode={languageCode}
-              onLanguageChange={setLanguageCode}
-              vocabulary={vocabulary}
-              onVocabularyChange={setVocabulary}
-              isBusy={isLoadingFollowUp || isDrafting}
-              onCapturedSegment={handleCapturedSegment}
-              onError={setErrorMsg}
-            />
+        {/* Active Room Content */}
+        {activeTab === "vyayam" && (
+          <VyayamStage
+            languageCode={languageCode}
+            onWorkoutComplete={handleWorkoutComplete}
+            onError={setErrorMsg}
+          />
+        )}
 
-            <FollowUpCard
-              segments={segments}
-              languageCode={languageCode}
-              vocabulary={vocabulary}
-              followUpQuestion={followUpQuestion}
-              followUpAngle={followUpAngle}
-              isLoadingFollowUp={isLoadingFollowUp}
-              isDrafting={isDrafting}
-              onAddFollowUpSegment={handleAddFollowUpSegment}
-              onGenerateDrafts={() => generateDrafts(false)}
-              onError={setErrorMsg}
-            />
-          </div>
+        {activeTab === "aahar" && (
+          <ThaliScanner
+            languageCode={languageCode}
+            onMealLogged={handleMealLogged}
+            onError={setErrorMsg}
+          />
+        )}
 
-          {/* Right Column: Prism Proofroom & 11-Language Broadcast Studio */}
-          <div className="space-y-6 lg:col-span-7">
-            <DraftWorkspace
-              spokenSource={combinedSpokenSource}
-              languageCode={languageCode}
-              drafts={drafts}
-              activePlatform={activePlatform}
-              tone={tone}
-              includeHackathonTags={includeHackathonTags}
-              isRegenerating={isDrafting}
-              onSelectPlatform={(p) => {
-                setActivePlatform(p);
-                setLocalizations({});
-              }}
-              onToneChange={(t) => {
-                setTone(t);
-                if (drafts.length > 0) generateDrafts(false, t, includeHackathonTags);
-              }}
-              onToggleHackathonTags={(v) => {
-                setIncludeHackathonTags(v);
-                if (drafts.length > 0) generateDrafts(false, tone, v);
-              }}
-              onUpdateDraftText={handleUpdateDraftText}
-              onUpdateDraftAudit={handleUpdateDraftAudit}
-              onRegenerate={(strict) => generateDrafts(strict)}
-              onError={setErrorMsg}
-            />
-
-            {activeDraft && (
-              <BroadcastStudio
-                sourceText={activeDraft.text}
-                sourceLanguageCode={languageCode}
-                audit={activeDraft.audit}
-                localizations={localizations}
-                onLocalizationReady={(lang, txt) =>
-                  setLocalizations((prev) => ({ ...prev, [lang]: txt }))
-                }
-                onError={setErrorMsg}
-              />
-            )}
-          </div>
-        </div>
+        {activeTab === "sankalp" && (
+          <SankalpShrine
+            sankalp={sankalp}
+            languageCode={languageCode}
+            onAddWater={handleAddWater}
+            onClearAll={() => setSankalp(clearAllSankalpData())}
+            onError={setErrorMsg}
+          />
+        )}
       </main>
 
-      <footer className="mt-10 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-slate-500 sm:px-6">
+      <footer className="mt-10 border-t border-[#c9922e]/35 bg-[#fffdf7]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-[#6b4e3d] sm:px-6">
           <p>
-            Built for the Sarvam AI Year-End Hackathon (Post More Online) using Dictate, Saaras v4, Sarvam 105B,
-            Sarvam Prism, Mayura, and Bulbul v4 Flash.
+            <strong className="text-[#9e2a1b]">VyayamShala (व्यायामशाला)</strong> — Built for Sarvam AI Year-End
+            Hackathon (Resolution 02 · Hit the Gym) using Dictate, Saaras v4, Gemma 4 Vision, Sarvam 105B, Sarvam
+            Prism, Mayura &amp; Bulbul v4 Flash.
           </p>
           <p>
-            Privacy-first: drafts live only in your browser.
-            {budget ? ` Server daily safety cap: ₹${budget.spentTodayInr.toFixed(2)} / ₹${budget.dailyCapInr}` : ""}
+            Privacy-first local storage · Estimates only (not medical advice).
+            {budget ? ` Daily cap: ₹${budget.spentTodayInr.toFixed(2)} / ₹${budget.dailyCapInr}` : ""}
           </p>
         </div>
       </footer>
-
-      <DraftHistoryDialog
-        open={historyOpen}
-        sessions={savedSessions}
-        onClose={() => setHistoryOpen(false)}
-        onSelectSession={handleLoadSavedSession}
-        onDeleteSession={(id) => setSavedSessions(deleteSessionLocally(id))}
-        onClearAll={() => {
-          clearAllLocalSessions();
-          setSavedSessions([]);
-        }}
-      />
     </div>
   );
 }

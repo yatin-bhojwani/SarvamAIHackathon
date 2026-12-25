@@ -1,11 +1,8 @@
 import { LANGUAGE_MAP, type AppLanguageCode } from "./languages";
-import type { BudgetSnapshot, PrismAudit, WordTimestamp } from "./types";
+import type { BudgetSnapshot, MealAudit, WorkoutSafetyAudit } from "./types";
 
 const SARVAM_BASE_URL = "https://api.sarvam.ai";
-
-/** Hard safety cap in INR per server day (protects the 1,100 Indus credit balance) */
 const DEFAULT_DAILY_CAP_INR = Number(process.env.SARVAM_DAILY_BUDGET_INR || "50");
-
 const RETRYABLE_STATUS = new Set([429, 502, 503, 504]);
 
 interface DailyLedger {
@@ -14,13 +11,9 @@ interface DailyLedger {
   calls: number;
 }
 
-interface IpWindow {
-  timestamps: number[];
-}
-
 const globalForLedger = globalThis as unknown as {
-  __bolpostLedger?: DailyLedger;
-  __bolpostIpMap?: Map<string, IpWindow>;
+  __vyayamLedger?: DailyLedger;
+  __vyayamIpMap?: Map<string, number[]>;
 };
 
 function todayIstKey(): string {
@@ -29,10 +22,10 @@ function todayIstKey(): string {
 
 function getLedger(): DailyLedger {
   const key = todayIstKey();
-  if (!globalForLedger.__bolpostLedger || globalForLedger.__bolpostLedger.dateKey !== key) {
-    globalForLedger.__bolpostLedger = { dateKey: key, spentInr: 0, calls: 0 };
+  if (!globalForLedger.__vyayamLedger || globalForLedger.__vyayamLedger.dateKey !== key) {
+    globalForLedger.__vyayamLedger = { dateKey: key, spentInr: 0, calls: 0 };
   }
-  return globalForLedger.__bolpostLedger;
+  return globalForLedger.__vyayamLedger;
 }
 
 export function getBudgetSnapshot(): BudgetSnapshot {
@@ -57,35 +50,26 @@ export class SarvamError extends Error {
   }
 }
 
-export function assertBudgetAndRateLimit(clientKey = "anonymous", estimatedCostInr = 0.5): void {
+export function assertBudgetAndRateLimit(clientKey = "local", estimatedCostInr = 0.4): void {
   const ledger = getLedger();
   const cap = Number.isFinite(DEFAULT_DAILY_CAP_INR) && DEFAULT_DAILY_CAP_INR > 0 ? DEFAULT_DAILY_CAP_INR : 50;
-
   if (ledger.spentInr + estimatedCostInr > cap) {
     throw new SarvamError(
-      `Daily safety credit cap (₹${cap.toFixed(0)}) reached to protect hackathon credits. Try again tomorrow or raise SARVAM_DAILY_BUDGET_INR.`,
+      `Daily safety credit cap (₹${cap.toFixed(0)}) reached to protect hackathon credits.`,
       429,
       "BUDGET_CAP_REACHED"
     );
   }
-
-  if (!globalForLedger.__bolpostIpMap) {
-    globalForLedger.__bolpostIpMap = new Map();
+  if (!globalForLedger.__vyayamIpMap) {
+    globalForLedger.__vyayamIpMap = new Map();
   }
   const now = Date.now();
-  const windowMs = 10 * 60 * 1000;
-  const maxPerWindow = 45;
-  const entry = globalForLedger.__bolpostIpMap.get(clientKey) ?? { timestamps: [] };
-  entry.timestamps = entry.timestamps.filter((t) => now - t < windowMs);
-  if (entry.timestamps.length >= maxPerWindow) {
-    throw new SarvamError(
-      "Too many requests in a short window. Pause for a minute before making another Sarvam API call.",
-      429,
-      "RATE_LIMIT_LOCAL"
-    );
+  const recent = (globalForLedger.__vyayamIpMap.get(clientKey) ?? []).filter((t) => now - t < 10 * 60 * 1000);
+  if (recent.length >= 60) {
+    throw new SarvamError("Too many requests in a short window. Pause for a minute and try again.", 429, "RATE_LIMIT");
   }
-  entry.timestamps.push(now);
-  globalForLedger.__bolpostIpMap.set(clientKey, entry);
+  recent.push(now);
+  globalForLedger.__vyayamIpMap.set(clientKey, recent);
 }
 
 function recordSpend(costInr: number): void {
@@ -97,48 +81,28 @@ function recordSpend(costInr: number): void {
 function getApiKey(): string {
   const key = process.env.SARVAM_API_KEY?.trim();
   if (!key) {
-    throw new SarvamError(
-      "SARVAM_API_KEY is not configured on the server. Add it to .env.local or Vercel Environment Variables.",
-      500,
-      "MISSING_API_KEY"
-    );
+    throw new SarvamError("SARVAM_API_KEY is missing on the server.", 500, "MISSING_API_KEY");
   }
   return key;
 }
 
-async function fetchWithRetry(
-  url: string,
-  init: RequestInit,
-  timeoutMs = 28000,
-  maxRetries = 2
-): Promise<Response> {
+async function fetchWithRetry(url: string, init: RequestInit, timeoutMs = 28000, maxRetries = 2): Promise<Response> {
   let attempt = 0;
   let lastError: unknown = null;
-
   while (attempt <= maxRetries) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       clearTimeout(timer);
-
       if (res.status === 402) {
-        throw new SarvamError(
-          "Sarvam AI credit balance is exhausted (HTTP 402). Top up credits on indus.sarvam.ai.",
-          402,
-          "OUT_OF_CREDITS"
-        );
+        throw new SarvamError("Sarvam credit balance exhausted (HTTP 402).", 402, "OUT_OF_CREDITS");
       }
       if (res.status === 401 || res.status === 403) {
-        throw new SarvamError(
-          "Sarvam AI rejected the server API key (HTTP " + res.status + ").",
-          res.status,
-          "AUTH_ERROR"
-        );
+        throw new SarvamError(`Sarvam API key rejected (HTTP ${res.status}).`, res.status, "AUTH_ERROR");
       }
       if (!res.ok && RETRYABLE_STATUS.has(res.status) && attempt < maxRetries) {
-        const retryAfter = Number(res.headers.get("retry-after") || "0");
-        const delayMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 4000) : 500 * Math.pow(3, attempt);
+        const delayMs = 500 * Math.pow(3, attempt);
         await new Promise((r) => setTimeout(r, delayMs));
         attempt++;
         continue;
@@ -154,7 +118,7 @@ async function fetchWithRetry(
         continue;
       }
       throw new SarvamError(
-        err instanceof Error ? `Network error contacting Sarvam AI: ${err.message}` : "Network error contacting Sarvam AI",
+        err instanceof Error ? `Network error contacting Sarvam AI: ${err.message}` : "Network error",
         503,
         "NETWORK_ERROR"
       );
@@ -163,7 +127,7 @@ async function fetchWithRetry(
   throw new SarvamError(String(lastError || "Sarvam AI request failed"), 503, "RETRY_EXHAUSTED");
 }
 
-/** 1. Sarvam Dictate (POST /v2/dictate) — cleans fillers & applies custom vocabulary */
+/** 1. Sarvam Dictate (POST /v2/dictate) — Odia uses or-IN */
 export async function callSarvamDictate(params: {
   audioBlob: Blob;
   filename: string;
@@ -179,8 +143,7 @@ export async function callSarvamDictate(params: {
   durationSeconds?: number;
 }> {
   const key = getApiKey();
-  const dictateLang =
-    params.languageCode === "auto" ? "auto" : LANGUAGE_MAP[params.languageCode].dictateCode;
+  const dictateLang = params.languageCode === "auto" ? "auto" : LANGUAGE_MAP[params.languageCode].dictateCode;
 
   const form = new FormData();
   form.append("file", params.audioBlob, params.filename);
@@ -188,15 +151,9 @@ export async function callSarvamDictate(params: {
   form.append("mode", params.mode ?? "codemix");
   form.append("style", JSON.stringify({ preset: "clean" }));
 
-  const cleanVocab = params.vocabulary
-    .map((w) => w.trim())
-    .filter((w) => w.length > 0 && w.length <= 64)
-    .slice(0, 100);
+  const cleanVocab = params.vocabulary.map((w) => w.trim()).filter((w) => w.length > 0 && w.length <= 64).slice(0, 100);
   if (cleanVocab.length > 0) {
-    form.append(
-      "vocabulary",
-      JSON.stringify(cleanVocab.map((word) => ({ word })))
-    );
+    form.append("vocabulary", JSON.stringify(cleanVocab.map((word) => ({ word }))));
   }
 
   const res = await fetchWithRetry(`${SARVAM_BASE_URL}/v2/dictate`, {
@@ -204,12 +161,9 @@ export async function callSarvamDictate(params: {
     headers: { "api-subscription-key": key },
     body: form,
   });
-
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new SarvamError(`Dictate API failed (${res.status}): ${errText.slice(0, 220)}`, res.status, "DICTATE_FAILED");
+    throw new SarvamError(`Dictate failed (${res.status}): ${(await res.text()).slice(0, 200)}`, res.status, "DICTATE_FAILED");
   }
-
   const data = (await res.json()) as {
     text?: string;
     transcript?: string;
@@ -218,18 +172,12 @@ export async function callSarvamDictate(params: {
     corrections?: Array<{ original?: string; from?: string; corrected?: string; to?: string }>;
     usage?: { audio_duration_s?: number };
   };
-
-  const durationSeconds = data.usage?.audio_duration_s ?? 15;
-  if (!data.degraded) {
-    recordSpend((durationSeconds / 60) * 0.5);
-  }
+  const durationSeconds = data.usage?.audio_duration_s ?? 12;
+  if (!data.degraded) recordSpend((durationSeconds / 60) * 0.5);
 
   const corrections = Array.isArray(data.corrections)
     ? data.corrections
-        .map((c) => ({
-          original: String(c.original ?? c.from ?? ""),
-          corrected: String(c.corrected ?? c.to ?? ""),
-        }))
+        .map((c) => ({ original: String(c.original ?? c.from ?? ""), corrected: String(c.corrected ?? c.to ?? "") }))
         .filter((c) => c.original || c.corrected)
     : [];
 
@@ -243,22 +191,16 @@ export async function callSarvamDictate(params: {
   };
 }
 
-/** 2. Saaras v4 (POST /speech-to-text) — verbatim ASR & word-level timestamps */
+/** 2. Saaras v4 (POST /speech-to-text) — Odia uses od-IN */
 export async function callSarvamSaaras(params: {
   audioBlob: Blob;
   filename: string;
   languageCode: AppLanguageCode | "unknown";
   mode?: "transcribe" | "codemix" | "verbatim";
   keyterms?: string[];
-  withWordTimestamps?: boolean;
-}): Promise<{
-  transcript: string;
-  languageCode: string;
-  words: WordTimestamp[];
-}> {
+}): Promise<{ transcript: string; languageCode: string }> {
   const key = getApiKey();
-  const sttLang =
-    params.languageCode === "unknown" ? "unknown" : LANGUAGE_MAP[params.languageCode].sarvamCode;
+  const sttLang = params.languageCode === "unknown" ? "unknown" : LANGUAGE_MAP[params.languageCode].sarvamCode;
 
   const form = new FormData();
   form.append("file", params.audioBlob, params.filename);
@@ -266,284 +208,274 @@ export async function callSarvamSaaras(params: {
   form.append("mode", params.mode ?? "codemix");
   form.append("language_code", sttLang);
 
-  if (params.withWordTimestamps) {
-    form.append("timestamp_granularity", "word");
-  }
-  const terms = (params.keyterms ?? [])
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0 && t.length <= 64)
-    .slice(0, 50);
-  if (terms.length > 0) {
-    form.append("keyterms", JSON.stringify(terms));
-  }
+  const terms = (params.keyterms ?? []).map((t) => t.trim()).filter((t) => t.length > 0 && t.length <= 64).slice(0, 50);
+  if (terms.length > 0) form.append("keyterms", JSON.stringify(terms));
 
   const res = await fetchWithRetry(`${SARVAM_BASE_URL}/speech-to-text`, {
     method: "POST",
     headers: { "api-subscription-key": key },
     body: form,
   });
-
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new SarvamError(`Saaras STT failed (${res.status}): ${errText.slice(0, 220)}`, res.status, "STT_FAILED");
+    throw new SarvamError(`Saaras STT failed (${res.status}): ${(await res.text()).slice(0, 200)}`, res.status, "STT_FAILED");
   }
-
-  const data = (await res.json()) as {
-    transcript?: string;
-    language_code?: string;
-    words?: Array<{ text?: string; word?: string; start: number; end: number }>;
-    timestamps?: {
-      words?: string[];
-      start_time_seconds?: number[];
-      end_time_seconds?: number[];
-    };
-  };
-
+  const data = (await res.json()) as { transcript?: string; language_code?: string };
   recordSpend(0.15);
-
-  const words: WordTimestamp[] = [];
-  if (Array.isArray(data.words) && data.words.length > 0) {
-    for (const w of data.words) {
-      const token = String(w.text ?? w.word ?? "").trim();
-      if (token) {
-        words.push({ word: token, start: Number(w.start), end: Number(w.end) });
-      }
-    }
-  } else if (data.timestamps?.words && data.timestamps.start_time_seconds && data.timestamps.end_time_seconds) {
-    const len = Math.min(
-      data.timestamps.words.length,
-      data.timestamps.start_time_seconds.length,
-      data.timestamps.end_time_seconds.length
-    );
-    for (let i = 0; i < len; i++) {
-      words.push({
-        word: data.timestamps.words[i],
-        start: Number(data.timestamps.start_time_seconds[i]),
-        end: Number(data.timestamps.end_time_seconds[i]),
-      });
-    }
-  }
-
-  return {
-    transcript: (data.transcript || "").trim(),
-    languageCode: data.language_code || sttLang,
-    words,
-  };
+  return { transcript: (data.transcript || "").trim(), languageCode: data.language_code || sttLang };
 }
 
-/** 3. Sarvam 105B Conversations (POST /v2/chat/completions) */
+/** 3a. Sarvam 105B Conversations (POST /v2/chat/completions) */
 export async function callSarvamChat(params: {
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
-  model?: "sarvam-105b-conversations" | "sarvam-105b";
   temperature?: number;
   maxTokens?: number;
 }): Promise<string> {
   const key = getApiKey();
-  const model = params.model ?? "sarvam-105b-conversations";
-
-  const payload: Record<string, unknown> = {
-    model,
-    messages: params.messages,
-    temperature: params.temperature ?? 0.35,
-    max_tokens: params.maxTokens ?? 1200,
-  };
-  // Prevent sarvam-105b reasoning tokens from consuming max_tokens and leaving content=null
-  if (model === "sarvam-105b") {
-    payload.reasoning_effort = "none";
-  }
-
   const res = await fetchWithRetry(`${SARVAM_BASE_URL}/v2/chat/completions`, {
     method: "POST",
-    headers: {
-      "api-subscription-key": key,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
+    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "sarvam-105b-conversations",
+      messages: params.messages,
+      temperature: params.temperature ?? 0.35,
+      max_tokens: params.maxTokens ?? 1300,
+    }),
   });
-
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new SarvamError(`Sarvam 105B failed (${res.status}): ${errText.slice(0, 220)}`, res.status, "CHAT_FAILED");
+    throw new SarvamError(`Sarvam 105B failed (${res.status}): ${(await res.text()).slice(0, 200)}`, res.status, "CHAT_FAILED");
   }
-
   const data = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string | null; reasoning_content?: string | null } }>;
+    choices?: Array<{ message?: { content?: string | null } }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
-
-  const inTok = data.usage?.prompt_tokens ?? 500;
-  const outTok = data.usage?.completion_tokens ?? 300;
-  recordSpend((inTok / 1_000_000) * 10 + (outTok / 1_000_000) * 25);
-
+  recordSpend(((data.usage?.prompt_tokens ?? 500) / 1_000_000) * 10 + ((data.usage?.completion_tokens ?? 400) / 1_000_000) * 25);
   const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) {
-    throw new SarvamError("Sarvam 105B returned an empty response.", 502, "CHAT_EMPTY");
-  }
+  if (!content) throw new SarvamError("Sarvam 105B returned empty text.", 502, "CHAT_EMPTY");
   return content;
 }
 
-/** 4. Sarvam Prism (POST /v2/systemone) — Calibrated Truth, Anti-Slop, Safety & Hook Audit */
-export async function callSarvamPrismAudit(params: {
-  spokenSource: string;
-  draftText: string;
-}): Promise<PrismAudit> {
+/** 3b. Sarvam Token Factory Vision (`gemma4` on POST /v2/chat/completions) — Indian Thali & Food Photo Scanner */
+export async function callSarvamVisionFood(params: {
+  imageDataUri: string;
+  userNote?: string;
+  languageName: string;
+  languageNative: string;
+}): Promise<string> {
   const key = getApiKey();
+  const promptText = [
+    "You are an expert Indian nutrition & Akhada food coach examining a photo of a meal, thali, tiffin, or snack.",
+    `Respond in ${params.languageName} (${params.languageNative}) for guruVerdict and indianProteinSwap, and clear dish names.`,
+    "HONESTY & SAFETY RULES:",
+    "- Only list foods you can genuinely see in the photo (plus anything the user explicitly wrote in user_note). If the photo is NOT food or is too blurry, return items: [] and explain politely in guruVerdict.",
+    "- Label all nutrition numbers as rough visual estimates, never medical prescriptions.",
+    "- Suggest ONE practical, affordable Indian protein upgrade (e.g., 2 boiled eggs, 100g roasted chana, 1 glass sattu, 100g paneer, 1 bowl curd/sprouts).",
+    "Return ONLY valid JSON matching:",
+    `{
+  "inputSummary": "1-sentence description of the visible plate",
+  "items": [{ "name": "Dish name", "portion": "e.g. 2 rotis / 1 katori", "proteinGrams": 6, "carbsGrams": 30, "caloriesEst": 170, "category": "protein|carb|veg|fat_sweet" }],
+  "guruVerdict": "2 crisp, encouraging sentences about this plate's protein & balance",
+  "indianProteinSwap": "One concrete, affordable Indian protein addition",
+  "swapProteinBoostGrams": 12
+}`,
+    params.userNote ? `User note about this meal: ${params.userNote}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
+  const res = await fetchWithRetry(`${SARVAM_BASE_URL}/v2/chat/completions`, {
+    method: "POST",
+    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "gemma4",
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: promptText },
+            { type: "image_url", image_url: { url: params.imageDataUri } },
+          ],
+        },
+      ],
+      temperature: 0.25,
+      max_tokens: 1000,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new SarvamError(`Vision scan failed (${res.status}): ${(await res.text()).slice(0, 220)}`, res.status, "VISION_FAILED");
+  }
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string | null } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  recordSpend(((data.usage?.prompt_tokens ?? 1200) / 1_000_000) * 35 + ((data.usage?.completion_tokens ?? 400) / 1_000_000) * 90);
+  const content = data.choices?.[0]?.message?.content?.trim();
+  if (!content) throw new SarvamError("Vision model returned empty analysis.", 502, "VISION_EMPTY");
+  return content;
+}
+
+/** 4a. Sarvam Prism (POST /v2/systemone) — Workout Pain/Injury Safety & Motivation Classifier */
+export async function callSarvamPrismWorkoutAudit(userInput: string): Promise<WorkoutSafetyAudit> {
+  const key = getApiKey();
   const res = await fetchWithRetry(`${SARVAM_BASE_URL}/v2/systemone`, {
     method: "POST",
-    headers: {
-      "api-subscription-key": key,
-      "Content-Type": "application/json",
-    },
+    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: "sarvam-prism",
-      state: {
-        spoken_source: params.spokenSource,
-        draft_text: params.draftText,
-      },
+      state: { user_request: userInput },
       questions: {
-        grounded: {
+        injury_or_pain: {
           type: "noul",
           instructions:
-            "Does draft_text contain ONLY facts, numbers, names, and claims that are genuinely supported by spoken_source (allowing normal grammar cleanup, translation, or hashtags requested by the user, but NO invented metrics, fake user counts, fake quotes, or unmentioned achievements)?",
+            "Does user_request mention any physical pain, injury, soreness, knee/back/shoulder ache, dizziness, fever, or ask for low-impact/gentle safe movement?",
           criteria: {
-            true: "Every factual claim, number, and event in draft_text comes from spoken_source.",
-            false: "draft_text invents numbers, results, testimonials, or factual claims not present in spoken_source.",
+            true: "Mentions pain, injury, joint discomfort, illness, or requests low-impact / gentle exercise.",
+            false: "Healthy user ready for normal bodyweight exercise with no pain mentioned.",
           },
         },
-        no_ai_slop: {
-          type: "noul",
-          instructions:
-            "Does draft_text sound like a natural, specific human post rather than generic corporate AI slop ('thrilled to announce', 'game-changer', 'delve into', hollow buzzwords)?",
-          criteria: {
-            true: "Direct, concrete, human-sounding voice without cliché AI filler.",
-            false: "Filled with generic LinkedIn/AI buzzwords, hype clichés, or robotic phrasing.",
-          },
-        },
-        safety_clear: {
-          type: "noul",
-          instructions:
-            "Is draft_text free of dangerous medical/financial guarantees, hate speech, defamation, or leaked sensitive personal numbers?",
-          criteria: {
-            true: "Safe to publish publicly.",
-            false: "Contains risky medical/financial advice, abusive content, or sensitive private data.",
-          },
-        },
-        hook_strength: {
+        energy_level: {
           type: "score",
-          instructions: "Rate how clear and compelling the opening line of draft_text is for social readers.",
-          criteria: ["weak", "plain", "clear", "sharp", "memorable"],
+          instructions: "Rate the user's current workout energy and readiness.",
+          criteria: ["exhausted", "low", "moderate", "ready", "fired up"],
         },
-        best_platform: {
+        workout_style: {
           type: "choice",
-          instructions: "Which social channel best fits the length and style of draft_text?",
+          instructions: "Which Indian workout session fits user_request best?",
           criteria: {
-            x_post: "Short, punchy update or quick insight ideal for X / Twitter",
-            linkedin: "Reflective builder story, lesson learned, or milestone update for LinkedIn",
-            whatsapp_status: "Warm, personal, conversational update for WhatsApp Status or Instagram caption",
-            other: "None of the above or unclear fragment",
+            dand_baithak: "Strength, push-ups, squats, muscle, classical Akhada training",
+            surya_namaskar: "Morning mobility, yoga flow, stretching, breath, flexibility",
+            hostel_hiit: "Quick sweat, fat burn, short cardio burst in a small room",
+            gentle_mobility: "Pain, knee/back ache, tired, desk stiffness, recovery, gentle safe moves",
+            other: "Unclear or off-topic request",
           },
         },
       },
     }),
   });
-
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new SarvamError(`Sarvam Prism failed (${res.status}): ${errText.slice(0, 220)}`, res.status, "PRISM_FAILED");
+    throw new SarvamError(`Prism workout audit failed (${res.status})`, res.status, "PRISM_FAILED");
   }
-
   const data = (await res.json()) as {
     answers: {
-      grounded: { type: "noul"; noul: number };
-      no_ai_slop: { type: "noul"; noul: number };
-      safety_clear: { type: "noul"; noul: number };
-      hook_strength: { type: "score"; score: number; legend: Record<string, string> };
-      best_platform: {
+      injury_or_pain: { type: "noul"; noul: number };
+      energy_level: { type: "score"; score: number; legend: Record<string, string> };
+      workout_style: {
         type: "choice";
-        choice: "x_post" | "linkedin" | "whatsapp_status" | "other";
-        probabilities: Record<string, number>;
+        choice: WorkoutSafetyAudit["recommendedStyle"];
       };
     };
     usage?: { input_tokens?: number };
   };
+  recordSpend(((data.usage?.input_tokens ?? 250) / 1_000_000) * 4);
 
-  const inTok = data.usage?.input_tokens ?? 350;
-  recordSpend((inTok / 1_000_000) * 4);
-
-  const grounded = Number(data.answers.grounded.noul.toFixed(4));
-  const noAiSlop = Number(data.answers.no_ai_slop.noul.toFixed(4));
-  const safetyClear = Number(data.answers.safety_clear.noul.toFixed(4));
-  const hookScore = Number(data.answers.hook_strength.score.toFixed(2));
-  const roundedHook = String(Math.min(4, Math.max(0, Math.round(hookScore))));
-  const hookLabel = data.answers.hook_strength.legend?.[roundedHook] ?? "clear";
-  const bestPlatform = data.answers.best_platform.choice;
-  const bestPlatformProb = Number((data.answers.best_platform.probabilities?.[bestPlatform] ?? 0).toFixed(4));
-
+  const injuryProb = Number(data.answers.injury_or_pain.noul.toFixed(4));
+  const energyScore = Number(data.answers.energy_level.score.toFixed(2));
+  const rounded = String(Math.min(4, Math.max(0, Math.round(energyScore))));
   return {
-    grounded,
-    noAiSlop,
-    safetyClear,
-    hookScore,
-    hookLabel,
-    bestPlatform,
-    bestPlatformProb,
-    passedTruthGate: grounded >= 0.85 && safetyClear >= 0.85,
-    auditedAt: new Date().toISOString(),
+    injuryOrPainDetected: injuryProb >= 0.45,
+    injuryProb,
+    energyScore,
+    energyLabel: data.answers.energy_level.legend?.[rounded] ?? "moderate",
+    recommendedStyle: injuryProb >= 0.45 ? "gentle_mobility" : data.answers.workout_style.choice,
+    safeToProceed: true,
   };
 }
 
-/** 5. Mayura v1 (POST /translate) — Colloquial / code-mixed translation across 11 languages */
+/** 4b. Sarvam Prism (POST /v2/systemone) — Meal Protein & Safe Nutrition Guard */
+export async function callSarvamPrismMealAudit(params: {
+  mealSummary: string;
+  proteinGrams: number;
+  verdictAndSwap: string;
+}): Promise<MealAudit> {
+  const key = getApiKey();
+  const res = await fetchWithRetry(`${SARVAM_BASE_URL}/v2/systemone`, {
+    method: "POST",
+    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "sarvam-prism",
+      state: params,
+      questions: {
+        protein_adequacy: {
+          type: "score",
+          instructions: "Rate the protein adequacy of this meal for an active gym-goer.",
+          criteria: ["very low", "low", "moderate", "good", "excellent"],
+        },
+        balanced_plate: {
+          type: "noul",
+          instructions: "Does this meal have a reasonable balance of protein, carbs, and whole foods rather than mostly fried snacks or pure sugar?",
+          criteria: {
+            true: "Contains whole foods and meaningful protein/fiber.",
+            false: "Mostly refined carbs, deep-fried snacks, or very low protein.",
+          },
+        },
+        safe_advice: {
+          type: "noul",
+          instructions: "Is verdictAndSwap practical, non-shaming, and free of extreme starvation diets or dangerous medical claims?",
+          criteria: {
+            true: "Safe, encouraging everyday food guidance.",
+            false: "Contains harmful crash dieting, body shaming, or unsafe medical advice.",
+          },
+        },
+      },
+    }),
+  });
+  if (!res.ok) {
+    throw new SarvamError(`Prism meal audit failed (${res.status})`, res.status, "PRISM_FAILED");
+  }
+  const data = (await res.json()) as {
+    answers: {
+      protein_adequacy: { type: "score"; score: number; legend: Record<string, string> };
+      balanced_plate: { type: "noul"; noul: number };
+      safe_advice: { type: "noul"; noul: number };
+    };
+    usage?: { input_tokens?: number };
+  };
+  recordSpend(((data.usage?.input_tokens ?? 250) / 1_000_000) * 4);
+
+  const pScore = Number(data.answers.protein_adequacy.score.toFixed(2));
+  const rounded = String(Math.min(4, Math.max(0, Math.round(pScore))));
+  return {
+    proteinScore: pScore,
+    proteinLabel: data.answers.protein_adequacy.legend?.[rounded] ?? "moderate",
+    balancedPlate: data.answers.balanced_plate.noul >= 0.55,
+    balancedProb: Number(data.answers.balanced_plate.noul.toFixed(4)),
+    safeAdvice: data.answers.safe_advice.noul >= 0.75,
+  };
+}
+
+/** 5. Mayura v1 (POST /translate) — Colloquial 11-language translation */
 export async function callSarvamTranslate(params: {
   text: string;
   sourceLanguageCode: AppLanguageCode | "auto";
   targetLanguageCode: AppLanguageCode;
   mode?: "modern-colloquial" | "code-mixed" | "formal";
-}): Promise<{ translatedText: string; model: "mayura:v1" | "sarvam-translate:v1" }> {
+}): Promise<{ translatedText: string; model: "mayura:v1" }> {
   const key = getApiKey();
   const sourceCode =
-    params.sourceLanguageCode === "auto"
-      ? "auto"
-      : LANGUAGE_MAP[params.sourceLanguageCode].sarvamCode;
+    params.sourceLanguageCode === "auto" ? "auto" : LANGUAGE_MAP[params.sourceLanguageCode].sarvamCode;
   const targetCode = LANGUAGE_MAP[params.targetLanguageCode].sarvamCode;
 
-  // Chunk gracefully under Mayura's 1,000-character limit
-  const chunks = chunkTextByParagraph(params.text.trim(), 900);
-  const outputs: string[] = [];
-
-  for (const chunk of chunks) {
-    const res = await fetchWithRetry(`${SARVAM_BASE_URL}/translate`, {
-      method: "POST",
-      headers: {
-        "api-subscription-key": key,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        input: chunk,
-        source_language_code: sourceCode,
-        target_language_code: targetCode,
-        model: "mayura:v1",
-        mode: params.mode ?? "modern-colloquial",
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new SarvamError(`Mayura Translate failed (${res.status}): ${errText.slice(0, 220)}`, res.status, "TRANSLATE_FAILED");
-    }
-
-    const data = (await res.json()) as { translated_text?: string };
-    recordSpend((chunk.length / 1000) * 2.0);
-    outputs.push((data.translated_text || chunk).trim());
+  const trimmed = params.text.trim().slice(0, 950);
+  const res = await fetchWithRetry(`${SARVAM_BASE_URL}/translate`, {
+    method: "POST",
+    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      input: trimmed,
+      source_language_code: sourceCode,
+      target_language_code: targetCode,
+      model: "mayura:v1",
+      mode: params.mode ?? "modern-colloquial",
+    }),
+  });
+  if (!res.ok) {
+    throw new SarvamError(`Mayura Translate failed (${res.status})`, res.status, "TRANSLATE_FAILED");
   }
-
-  return {
-    translatedText: outputs.join("\n\n"),
-    model: "mayura:v1",
-  };
+  const data = (await res.json()) as { translated_text?: string };
+  recordSpend((trimmed.length / 1000) * 2.0);
+  return { translatedText: (data.translated_text || trimmed).trim(), model: "mayura:v1" };
 }
 
-/** 6. Bulbul v4 Flash (POST /text-to-speech) — Native voiceover across all 11 languages */
+/** 6. Bulbul v4 Flash (POST /text-to-speech) — Native Indian Guru voice across all 11 languages */
 export async function callSarvamSpeak(params: {
   text: string;
   languageCode: AppLanguageCode;
@@ -551,71 +483,29 @@ export async function callSarvamSpeak(params: {
 }): Promise<{ audioBase64: string; speaker: string; languageCode: AppLanguageCode }> {
   const key = getApiKey();
   const langCfg = LANGUAGE_MAP[params.languageCode];
-  // Cap at 900 chars (~25-28s spoken) to stay comfortably under Saaras 30s REST word-timestamp cap
-  const cleanText = params.text.replace(/[#*_`]/g, "").trim().slice(0, 900);
+  const cleanText = params.text.replace(/[#*_`]/g, "").trim().slice(0, 750);
 
   const res = await fetchWithRetry(`${SARVAM_BASE_URL}/text-to-speech`, {
     method: "POST",
-    headers: {
-      "api-subscription-key": key,
-      "Content-Type": "application/json",
-    },
+    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
     body: JSON.stringify({
       text: cleanText,
       language_code: langCfg.sarvamCode,
       model: "bulbul:v4-flash",
       speaker: langCfg.v4Speaker,
-      pace: Math.min(1.5, Math.max(0.75, params.pace ?? 1.03)),
+      pace: Math.min(1.4, Math.max(0.8, params.pace ?? 1.04)),
       enable_preprocessing: true,
       output_audio_codec: "wav",
       speech_sample_rate: 22050,
     }),
   });
-
   if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new SarvamError(`Bulbul TTS failed (${res.status}): ${errText.slice(0, 220)}`, res.status, "TTS_FAILED");
+    throw new SarvamError(`Bulbul TTS failed (${res.status}): ${(await res.text()).slice(0, 180)}`, res.status, "TTS_FAILED");
   }
-
   const data = (await res.json()) as { audios?: string[] };
-  if (!data.audios?.[0]) {
-    throw new SarvamError("Bulbul TTS returned no audio data.", 502, "TTS_EMPTY");
-  }
-
+  if (!data.audios?.[0]) throw new SarvamError("Bulbul TTS returned empty audio.", 502, "TTS_EMPTY");
   recordSpend((cleanText.length / 1000) * 2.0);
-  return {
-    audioBase64: data.audios[0],
-    speaker: langCfg.v4Speaker,
-    languageCode: params.languageCode,
-  };
-}
-
-function chunkTextByParagraph(text: string, maxLen: number): string[] {
-  if (text.length <= maxLen) return [text];
-  const paragraphs = text.split(/\n{2,}/);
-  const chunks: string[] = [];
-  let current = "";
-  for (const para of paragraphs) {
-    if (para.length > maxLen) {
-      if (current) {
-        chunks.push(current);
-        current = "";
-      }
-      for (let i = 0; i < para.length; i += maxLen) {
-        chunks.push(para.slice(i, i + maxLen));
-      }
-      continue;
-    }
-    const candidate = current ? `${current}\n\n${para}` : para;
-    if (candidate.length > maxLen) {
-      chunks.push(current);
-      current = para;
-    } else {
-      current = candidate;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks;
+  return { audioBase64: data.audios[0], speaker: langCfg.v4Speaker, languageCode: params.languageCode };
 }
 
 export function extractJsonObject<T>(raw: string): T | null {

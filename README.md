@@ -1,94 +1,73 @@
-# BolPost (बोलपोस्ट)
+# VyayamShala (व्यायामशाला)
 
-**Talk for 20 seconds in any Indian language. Leave with honest, Prism-verified posts, 11-language localizations, and word-synced audiogram cards.**
+**Train like a classical Indian Akhada. Eat your real Indian thali. Stay consistent in all 11 Indian languages.**
 
-Built for the **Sarvam AI Year-End Hackathon 2026** — Track: **Resolution 07 · Post More Online**.
-
----
-
-## Why BolPost
-
-Most builders, students, and creators across India have real stories to share every day — what broke, what worked, what they learned — yet freeze at the blank text box. Generic AI writers make it worse: they mangle Indian code-mixed speech, misspell local names, and inject cringey corporate hype or invented metrics.
-
-**BolPost** turns a 20-second voice note into ready-to-publish posts you can genuinely stand behind:
-
-1. **Speak naturally (any of 11 languages or code-mix):** Sarvam **Dictate** strips fillers and self-corrections while protecting your custom brand/product names (`vocabulary`).
-2. **Answer one sharp spoken follow-up:** **Sarvam 105B** asks a single concrete question (spoken aloud via **Bulbul v4 Flash**) to pull out one real detail instead of letting AI invent fluff.
-3. **Audit every draft with Sarvam Prism:** Before you copy anything, **Sarvam Prism** (`POST /v2/systemone`) grades every draft with calibrated probabilities for **Grounded Truth**, **Zero AI Slop**, **Safety Clear**, and **Hook Clarity** — auto-tightening any draft that drops below `85%` grounded, plus a live **"Test Truth Guard"** button so anyone can watch Prism catch an invented stat in real time.
-4. **Broadcast across 11 Indian languages + Export Share Cards:** One tap translates colloquially via **Mayura**, narrates via **Bulbul v4 Flash** native personas (including Malayalam and Odia), syncs word captions via **Saaras v4**, and exports a **1080×1080 PNG Quote Card**, **WAV audio**, or **WebM Audiogram**.
+Built for the **Sarvam AI Year-End Hackathon 2026** — Track: **Resolution 02 · Hit the Gym** (*"Build a fitness or health habit app"*).
 
 ---
 
-## Sarvam AI Products Used (6 APIs — File-Path Map)
+## Why VyayamShala
 
-Every Sarvam API runs server-side behind Next.js Route Handlers with `SARVAM_API_KEY` read strictly from server environment variables (`src/lib/sarvam.ts`), retry/backoff on `429`/`503`, and a hard daily credit safety cap (`SARVAM_DAILY_BUDGET_INR`).
+Most fitness apps in India fail in week two for two reasons:
+1. **Indian food doesn't fit Western calorie trackers.** Nobody weighs 147g of boiled chicken — people eat *3 rotis, ek katori rajma, idli-sambar, poha, or hostel mess thalis*.
+2. **English-only workout timers feel cold and ignore joint pain.** Generic apps tell someone with knee pain to do 40 jump squats, and don't speak the warm, grounding language of an Indian **Akhada Guru**.
 
-| # | Sarvam Product | Model / Endpoint | Code Location | Role in BolPost |
+**VyayamShala** brings Indian classical visual heritage (peacock-indigo jharokha arches, brass temple bells, sandalwood parchment, marigold motifs) together with **7 Sarvam AI capabilities** across **10 Indian languages + English**:
+
+1. **Vyayam Akhada (Live Voice-Guided Workout + Prism Pain Guard):** Tell the Guru your energy, time, or any ache by voice (or pick a 1-tap session). **Sarvam Prism** detects knee/back pain in real time and **automatically strips high-impact squats & jumps**, swapping in safe low-impact mobility. An animated Indian courtyard stage guides every round with brass temple bell chimes and live **Bulbul v4 Flash** coaching cues.
+2. **Aahar Thali (Indian Meal Photo & Voice Scanner):** Snap a photo of your plate (**Sarvam Token Factory Vision — Gemma 4**) or speak your meal in Hinglish/Tamil/Telugu/etc. (**Sarvam Dictate** with custom Indian dish vocabulary). Get an illustrated **Brass Thali** protein/carb breakdown, a **Sarvam Prism** safety & protein audit, and one affordable ₹15–₹40 Indian protein upgrade (*sattu, roasted chana, boiled eggs, paneer, dahi*).
+3. **Sankalp Shrine & 11-Language Victory Poster:** Track your daily Vyayam, Protein, and Pani (water) locally on your device (zero accounts, 1-click delete all data) and export a vibrant **1080×1080 Rajasthani-bordered PNG Victory Poster** localized into any of **11 Indian languages** via **Mayura** + voiced by **Bulbul v4 Flash**.
+
+---
+
+## Sarvam AI Products Used (File-Path Map)
+
+All Sarvam calls run strictly server-side with `SARVAM_API_KEY` read from environment variables (`src/lib/sarvam.ts`), exponential backoff on `429`/`503`, and a hard daily budget cap (`SARVAM_DAILY_BUDGET_INR`).
+
+| # | Sarvam Product | Model / Endpoint | File Path | Role in VyayamShala |
 |---|---|---|---|---|
-| 1 | **Sarvam Dictate** | `POST /v2/dictate` | `src/app/api/capture/route.ts`, `src/lib/sarvam.ts` | Cleans spoken fillers/self-corrections & enforces custom name/brand vocabulary (`or-IN` for Odia) |
-| 2 | **Saaras v4 (STT)** | `saaras:v4` (`POST /speech-to-text`) | `src/app/api/capture/route.ts`, `src/app/api/timestamps/route.ts` | Verbatim ASR fallback + word-level timestamps (`timestamp_granularity="word"`) for synced audiogram captions |
-| 3 | **Sarvam 105B** | `sarvam-105b-conversations` (`POST /v2/chat/completions`) | `src/app/api/followup/route.ts`, `src/app/api/draft/route.ts` | 1-question voice interviewer + multi-platform grounded drafting with inline source-quote citations |
-| 4 | **Sarvam Prism** | `sarvam-prism` (`POST /v2/systemone`) | `src/app/api/verify/route.ts`, `src/app/api/draft/route.ts` | Calibrated Truth (`grounded`), Anti-Slop (`no_ai_slop`), Safety (`safety_clear`), Hook (`score`), and Platform (`choice`) verifier |
-| 5 | **Mayura (Translate)** | `mayura:v1` (`POST /translate`) | `src/app/api/localize/route.ts` | Modern-colloquial and code-mixed translation across all 10 Indian languages + English |
-| 6 | **Bulbul v4 Flash (TTS)** | `bulbul:v4-flash` (`POST /text-to-speech`) | `src/app/api/speak/route.ts` | Speaks follow-up prompt aloud + native voiceovers across all 11 languages using verified v4 personas |
+| 1 | **Sarvam Dictate** | `POST /v2/dictate` | `src/app/api/capture/route.ts`, `src/lib/sarvam.ts` | Cleans spoken Indian meals & workout prompts with custom dish/exercise vocabulary (`or-IN` for Odia) |
+| 2 | **Saaras v4 (STT)** | `saaras:v4` (`POST /speech-to-text`) | `src/app/api/capture/route.ts` | Verbatim speech fallback with keyterms for noisy gym/mess rooms (`od-IN` for Odia) |
+| 3 | **Sarvam Token Factory Vision** | `gemma4` (`POST /v2/chat/completions`) | `src/app/api/meal/route.ts`, `src/lib/sarvam.ts` | Live photo scanning of Indian thalis, tiffins, and canteen plates |
+| 4 | **Sarvam 105B** | `sarvam-105b-conversations` (`POST /v2/chat/completions`) | `src/app/api/workout/route.ts`, `src/app/api/meal/route.ts` | Crafts personalized classical Indian workouts (*Dand-Baithak*, *Surya Namaskar*) & affordable Indian protein upgrades |
+| 5 | **Sarvam Prism** | `sarvam-prism` (`POST /v2/systemone`) | `src/app/api/workout/route.ts`, `src/app/api/meal/route.ts` | Real-time calibrated pain/injury safety gate (`noul`), workout style router (`choice`), and meal protein/safety audit (`score` + `noul`) |
+| 6 | **Mayura (Translate)** | `mayura:v1` (`POST /translate`) | `src/app/api/localize/route.ts` | Colloquial translation of Guru verdicts and Victory Poster mantras across all 11 languages |
+| 7 | **Bulbul v4 Flash (TTS)** | `bulbul:v4-flash` (`POST /text-to-speech`) | `src/app/api/speak/route.ts` | Live Akhada Guru coaching cues & Aahar advice across all 11 native personas |
 
 ---
 
 ## Supported Languages (10 Indian Languages + English)
 
-All 11 languages are wired end-to-end in `src/lib/languages.ts` (including Odia's `or-IN` on Dictate vs `od-IN` on Saaras/Mayura/Bulbul) and verified by `npm run eval`:
-
-- **Hindi** (`hi-IN`) · **Bengali** (`bn-IN`) · **Tamil** (`ta-IN`) · **Telugu** (`te-IN`) · **Gujarati** (`gu-IN`)
-- **Kannada** (`kn-IN`) · **Malayalam** (`ml-IN`) · **Marathi** (`mr-IN`) · **Punjabi** (`pa-IN`) · **Odia** (`od-IN` / `or-IN`) · **English** (`en-IN`)
+Verified end-to-end in `src/lib/languages.ts` (handling Odia `or-IN` on Dictate vs `od-IN` on Saaras/Mayura/Bulbul):
+- Hindi (`hi-IN`) · Bengali (`bn-IN`) · Tamil (`ta-IN`) · Telugu (`te-IN`) · Gujarati (`gu-IN`)
+- Kannada (`kn-IN`) · Malayalam (`ml-IN`) · Marathi (`mr-IN`) · Punjabi (`pa-IN`) · Odia (`od-IN` / `or-IN`) · English (`en-IN`)
 
 ---
 
 ## Setup & Run Locally
-
-### Prerequisites
-- Node.js 20+ and npm
-- A Sarvam AI API key from [indus.sarvam.ai/key-management](https://indus.sarvam.ai/key-management)
-
-### Quick Start
 
 ```bash
 git clone <your-repo-url>
 cd SarvamHackathon
 npm install
 cp .env.example .env
-# Edit .env and set SARVAM_API_KEY=<your-key>
+# Add SARVAM_API_KEY=<your-key> to .env
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). No login required — record your voice, type a note, or click one of the 3 sample stories (Hinglish, Tamil, English) to test the full live pipeline in under 45 seconds.
+Open [http://localhost:3000](http://localhost:3000). No login required — tap any workout preset (including the **Low-Impact Knee-Safe** Prism safety demo!) or any Indian Thali preset, or use your mic/camera live.
 
-### Verification Scripts
+### Verification Commands
 
 ```bash
-# 5-API live smoke test (Bulbul -> Saaras round-trip -> Mayura -> Sarvam 105B -> Prism)
-npm run smoke
-
-# Full 11-language pipeline + Sarvam Prism hallucination-guard evaluation
-npm run eval
-
-# Type-check & production build
 npm run typecheck && npm run build
+npm run smoke
+npm run eval
 ```
 
 ---
 
-## Privacy, Consent & Cost Guardrails
-
-- **No silent publishing:** Nothing is ever posted automatically. You always edit and click Copy or Download yourself.
-- **No server-side user data storage:** Saved drafts stay strictly in your browser (`localStorage`), with a 1-click **Delete all local data** option inside the Saved dialog.
-- **Honest labeling:** AI narration is labeled clearly on exported cards, and demo stories are marked as samples.
-- **Hard credit cap:** `SARVAM_DAILY_BUDGET_INR` (default ₹50/day) and per-IP rate limiting protect the hackathon balance (~₹0.39 per core voice-to-verified-draft session).
-
----
-
-## Planning & Hackathon Docs
-
-- [Master Plan, Track Survey & Demo Script](docs/PLAN.md)
-- [Architecture, API Contracts & Credit Math](docs/ARCHITECTURE.md)
-- [Build Schedule, Cut List & Post Drafts](docs/TASKS.md)
-- [Leaderboard & Proof Tracker](docs/LEADERBOARD.md)
+## Safety, Privacy & Cost Guardrails
+- **Medical safety:** Nutrition numbers are clearly labeled rough estimates; whenever pain or injury is detected by Sarvam Prism, high-impact moves are automatically removed and a doctor-consultation caution is shown.
+- **Privacy:** Zero server storage of user meals, photos, or workout history. All Sankalp data lives locally in your browser with 1-click **Delete all local data**.
+- **Hard credit cap:** `SARVAM_DAILY_BUDGET_INR` (default ₹50/day) + per-IP rate limiting in `src/lib/sarvam.ts`.

@@ -1,29 +1,38 @@
 @import "tailwindcss";
 
 :root {
-  --studio-bg: #f4f6f9;
-  --studio-paper: #ffffff;
-  --studio-ink: #0f172a;
-  --studio-muted: #475569;
-  --studio-border: #dce3ec;
-  --broadcast-cobalt: #1d4ed8;
-  --on-air-crimson: #dc2626;
-  --verified-emerald: #047857;
-  --caution-amber: #b45309;
+  --sandalwood: #faf1e1;
+  --ivory-card: #fffdf7;
+  --parchment-tint: #f4e6cc;
+  --tamarind-ink: #24140d;
+  --muted-spice: #6b4e3d;
+  --temple-brass: #c9922e;
+  --marigold: #e88d14;
+  --haldi-gold: #f5b82e;
+  --kumkum: #c83e2b;
+  --kumkum-deep: #9e2a1b;
+  --peacock-deep: #122646;
+  --peacock-teal: #184e68;
+  --tulasi: #157a54;
 }
 
 @layer base {
   html {
-    background-color: var(--studio-bg);
-    color: var(--studio-ink);
-    font-family: var(--font-jakarta), "Noto Sans", system-ui, -apple-system, sans-serif;
+    background-color: var(--sandalwood);
+    color: var(--tamarind-ink);
+    font-family: var(--font-body), "Noto Sans", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
   body {
     min-height: 100dvh;
-    background-color: var(--studio-bg);
-    color: var(--studio-ink);
+    background-color: var(--sandalwood);
+    /* Subtle hand-crafted Indian jaali / lotus diamond texture */
+    background-image:
+      radial-gradient(circle at 20% 0%, rgba(245, 184, 46, 0.14), transparent 42%),
+      radial-gradient(circle at 85% 15%, rgba(200, 62, 43, 0.08), transparent 36%),
+      url("data:image/svg+xml,%3Csvg width='56' height='56' viewBox='0 0 56 56' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23c9922e' stroke-opacity='0.11' stroke-width='1'%3E%3Cpath d='M28 4 L52 28 L28 52 L4 28 Z'/%3E%3Ccircle cx='28' cy='28' r='5'/%3E%3C/g%3E%3C/svg%3E");
+    color: var(--tamarind-ink);
   }
 
   button:not(:disabled),
@@ -32,21 +41,86 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--broadcast-cobalt);
+    outline: 2.5px solid var(--kumkum);
     outline-offset: 2px;
   }
 }
 
-/* Modern Web Guidance: prevent background scroll chaining under native modal <dialog> */
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+.font-serif-accent {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+/* Ornamental brass-framed ivory manuscript card */
+.akhada-card {
+  background: linear-gradient(180deg, #fffdf8 0%, #fdf6e7 100%);
+  border: 1.5px solid rgba(201, 146, 46, 0.42);
+  box-shadow:
+    0 10px 30px -12px rgba(71, 38, 13, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Royal peacock-indigo pavilion panel */
+.peacock-panel {
+  background: radial-gradient(circle at 80% 10%, #225c75 0%, #143054 55%, #0e1e38 100%);
+  border: 1.5px solid rgba(245, 184, 46, 0.45);
+  box-shadow: 0 18px 40px -16px rgba(14, 30, 56, 0.55);
+}
+
+/* Modern Web Guidance: modal dialog scroll containment */
 dialog:modal {
   overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(3px);
+  background: rgba(18, 38, 70, 0.62);
+  backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* Rhythmic classical exercise animations for the courtyard SVG figure */
+@keyframes mandala-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes vyayam-pulse {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-7px) scale(1.03); }
+}
+
+@keyframes vyayam-squat {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50% { transform: translateY(14px) scaleY(0.88); }
+}
+
+@keyframes vyayam-dand {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  45% { transform: translateY(10px) rotate(-6deg); }
+  75% { transform: translateY(-4px) rotate(5deg); }
+}
+
+.animate-mandala {
+  animation: mandala-spin 42s linear infinite;
+}
+
+.animate-vyayam-surya {
+  animation: vyayam-pulse 2.4s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.animate-vyayam-baithak {
+  animation: vyayam-squat 1.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.animate-vyayam-dand {
+  animation: vyayam-dand 2.2s ease-in-out infinite;
+  transform-origin: center center;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -56,6 +130,5 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

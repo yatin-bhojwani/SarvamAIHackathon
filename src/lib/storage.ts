@@ -1,47 +1,68 @@
-import type { SavedSession } from "./types";
+import type { DailySankalpState, MealAnalysis } from "./types";
 
-const STORAGE_KEY = "bolpost_sessions_v1";
+const STORAGE_KEY = "vyayamshala_sankalp_v1";
 
-export function loadSavedSessions(): SavedSession[] {
-  if (typeof window === "undefined") return [];
+export function getTodayIstKey(): string {
+  return new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+export function createEmptySankalp(): DailySankalpState {
+  return {
+    dateKey: getTodayIstKey(),
+    streakDays: 1,
+    workoutsCompleted: 0,
+    totalWorkoutMinutes: 0,
+    waterGlasses: 2,
+    proteinTargetGrams: 70,
+    meals: [],
+  };
+}
+
+export function loadSankalpState(): DailySankalpState {
+  if (typeof window === "undefined") return createEmptySankalp();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedSession[]) : [];
+    if (!raw) return createEmptySankalp();
+    const parsed = JSON.parse(raw) as DailySankalpState;
+    const today = getTodayIstKey();
+    if (parsed.dateKey !== today) {
+      return {
+        ...createEmptySankalp(),
+        streakDays: parsed.workoutsCompleted > 0 || parsed.meals.length > 0 ? parsed.streakDays + 1 : 1,
+        proteinTargetGrams: parsed.proteinTargetGrams || 70,
+      };
+    }
+    return parsed;
   } catch {
-    return [];
+    return createEmptySankalp();
   }
 }
 
-export function saveSessionLocally(session: SavedSession): SavedSession[] {
-  if (typeof window === "undefined") return [];
-  const existing = loadSavedSessions().filter((s) => s.id !== session.id);
-  const next = [session, ...existing].slice(0, 25);
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore quota errors gracefully
-  }
-  return next;
-}
-
-export function deleteSessionLocally(id: string): SavedSession[] {
-  if (typeof window === "undefined") return [];
-  const next = loadSavedSessions().filter((s) => s.id !== id);
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage errors
-  }
-  return next;
-}
-
-export function clearAllLocalSessions(): void {
+export function saveSankalpState(state: DailySankalpState): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // Ignore storage errors
+    // ignore quota errors
   }
+}
+
+export function addMealToSankalp(state: DailySankalpState, meal: MealAnalysis): DailySankalpState {
+  const next: DailySankalpState = {
+    ...state,
+    meals: [meal, ...state.meals.filter((m) => m.id !== meal.id)].slice(0, 12),
+  };
+  saveSankalpState(next);
+  return next;
+}
+
+export function clearAllSankalpData(): DailySankalpState {
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  return createEmptySankalp();
 }

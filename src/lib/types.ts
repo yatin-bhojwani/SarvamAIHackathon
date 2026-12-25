@@ -1,67 +1,92 @@
 import type { AppLanguageCode } from "./languages";
 
-export type PlatformId = "x_post" | "linkedin" | "whatsapp_status";
+export type ActiveTab = "vyayam" | "aahar" | "sankalp";
 
-export type TonePreset = "builder" | "candid" | "storyteller";
+export type ExerciseMotion =
+  | "dand"
+  | "baithak"
+  | "surya"
+  | "plank"
+  | "stretch"
+  | "jacks";
 
-export interface VocabularyCorrection {
-  original: string;
-  corrected: string;
-}
-
-export interface SourceSegment {
+export interface WorkoutMove {
   id: string;
-  role: "initial" | "followup_answer";
-  languageCode: AppLanguageCode;
-  rawTranscript: string;
-  cleanedText: string;
-  corrections: VocabularyCorrection[];
-  provider: "dictate" | "saaras" | "typed" | "sample";
-  durationSeconds?: number;
+  name: string;
+  sanskritName: string;
+  durationSec: number;
+  repsHint: string;
+  cue: string;
+  motion: ExerciseMotion;
+  lowImpactSafe: boolean;
 }
 
-export interface ClaimCitation {
-  claim: string;
-  sourceQuote: string;
-}
-
-export interface PrismAudit {
-  grounded: number;
-  noAiSlop: number;
-  safetyClear: number;
-  hookScore: number; // 0..4 expected index from Prism (UI renders 1..5)
-  hookLabel: string;
-  bestPlatform: PlatformId | "other";
-  bestPlatformProb: number;
-  passedTruthGate: boolean;
+export interface WorkoutSafetyAudit {
+  injuryOrPainDetected: boolean;
+  injuryProb: number;
+  energyScore: number; // 0..4 from Prism (displayed 1..5)
+  energyLabel: string;
+  recommendedStyle: "dand_baithak" | "surya_namaskar" | "hostel_hiit" | "gentle_mobility" | "other";
+  safeToProceed: boolean;
   unavailable?: boolean;
-  auditedAt: string;
 }
 
-export interface PlatformDraft {
-  platform: PlatformId;
-  label: string;
-  text: string;
-  claims: ClaimCitation[];
-  audit: PrismAudit;
-  wasAutoRepaired: boolean;
+export interface GeneratedWorkout {
+  id: string;
+  title: string;
+  guruIntro: string;
+  languageCode: AppLanguageCode;
+  totalMinutes: number;
+  adaptedForPain: boolean;
+  safetyNote: string;
+  moves: WorkoutMove[];
+  audit: WorkoutSafetyAudit;
+  guruOutro: string;
 }
 
-export interface WordTimestamp {
-  word: string;
-  start: number;
-  end: number;
+export interface ThaliItem {
+  name: string;
+  portion: string;
+  proteinGrams: number;
+  carbsGrams: number;
+  caloriesEst: number;
+  category: "protein" | "carb" | "veg" | "fat_sweet";
 }
 
-export interface SavedSession {
+export interface MealAudit {
+  proteinScore: number; // 0..4 from Prism (displayed 1..5)
+  proteinLabel: string;
+  balancedPlate: boolean;
+  balancedProb: number;
+  safeAdvice: boolean;
+  unavailable?: boolean;
+}
+
+export interface MealAnalysis {
   id: string;
   createdAt: string;
-  primaryLanguage: AppLanguageCode;
-  vocabulary: string[];
-  segments: SourceSegment[];
-  followUpQuestion?: string;
-  drafts: PlatformDraft[];
-  localizations: Partial<Record<AppLanguageCode, string>>;
+  languageCode: AppLanguageCode;
+  sourceMode: "voice" | "photo" | "preset" | "typed";
+  inputSummary: string;
+  items: ThaliItem[];
+  totalProteinGrams: number;
+  totalCarbsGrams: number;
+  totalCaloriesEst: number;
+  guruVerdict: string;
+  indianProteinSwap: string;
+  swapProteinBoostGrams: number;
+  audit: MealAudit;
+}
+
+export interface DailySankalpState {
+  dateKey: string;
+  streakDays: number;
+  workoutsCompleted: number;
+  totalWorkoutMinutes: number;
+  waterGlasses: number;
+  proteinTargetGrams: number;
+  meals: MealAnalysis[];
+  lastWorkoutTitle?: string;
 }
 
 export interface BudgetSnapshot {
