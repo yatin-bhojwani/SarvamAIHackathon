@@ -1,0 +1,165 @@
+{
+  "skills": {
+    "chat": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "2846d5beaa59e0cad351d9c998f7aa9c82ef925aec02dc30df9ff96721af2f5a",
+      "installMode": "copy",
+      "skillPath": "chat/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "dictate": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "df70ee8d414198fac5746f109f50537620bfa0e0c9fca408f41802bf01cd395c",
+      "installMode": "copy",
+      "skillPath": "dictate/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "doc-ai": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "a4d0abb7b408cf98ca8e037354347dc00d33995327a8928e7d24e1abcf48faa4",
+      "installMode": "copy",
+      "skillPath": "doc-ai/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "dubbing": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "d017c4bd2d71da7663905ea727dc26f2153ec9b3f66e0c5b79a5c9e346207e68",
+      "installMode": "copy",
+      "skillPath": "dubbing/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "embeddings": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "5bf9e1033b469a537a7cb03b90777b0efc5762f735c7112390403b82356f2850",
+      "installMode": "copy",
+      "skillPath": "embeddings/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "installMode": "copy",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "prism": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "400ee84d27507470f38affd5921c04e1cf78f9e17f15631c2cc9c38775a94aa0",
+      "installMode": "copy",
+      "skillPath": "prism/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "responses": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "47af28dead15fcfec8d8a075d99d53a17f672624d36fdcd2f1d3e607dc628093",
+      "installMode": "copy",
+      "skillPath": "responses/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "sarvam-mcp": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "96fba96728d514c417d56ef130c3194ce757c0465b654ff3df521f7556fccd5a",
+      "installMode": "copy",
+      "skillPath": "sarvam-mcp/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "shadcn": {
+      "commit": "7d685c2bd1f478c9227ccf762c5724d98d15bbcd",
+      "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
+      "installMode": "copy",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "source": "shadcn/ui",
+      "sourceType": "github"
+    },
+    "speech-to-text": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "083c14701ac265f300a9cb078e74e757ad157d151d05de7e0e6d08a9b79ef2ce",
+      "installMode": "copy",
+      "skillPath": "speech-to-text/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "text-to-speech": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "4c101915b9e04104dcb605317c4312632c89074e6d36da25fbf06dfe94e4220e",
+      "installMode": "copy",
+      "skillPath": "text-to-speech/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "vercel-composition-patterns": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "b65525acaa709f7565aefd21d5def822cb4169cb1e78cd0e4fef630f084ff088",
+      "installMode": "copy",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "installMode": "copy",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vercel-react-view-transitions": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "9fd42b262389ec3bf42be149437823e98263c308323e44cebf33a2fe28c4eeb4",
+      "installMode": "copy",
+      "skillPath": "skills/react-view-transitions/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "vibe-coding": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "3d4e6e45f3d25ed1ae20d0076638cbec22f745069ac28f1f4894fac16751d17a",
+      "installMode": "copy",
+      "skillPath": "vibe-coding/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "voice-agents": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "42cfa8d2e10a130a2e228e7e74c2835a32961f3fdf464c20f0d824ab1cbb29c3",
+      "installMode": "copy",
+      "skillPath": "voice-agents/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "voice-cloning": {
+      "commit": "bb6d01a079192b619e598414b716d62cc1dd7f14",
+      "computedHash": "0cbf779fc7c56229893ad9dbde4b6c9b6ee63c0ad73006be3d86f11209aa1c74",
+      "installMode": "copy",
+      "skillPath": "voice-cloning/SKILL.md",
+      "source": "sarvamai/skills",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "installMode": "copy",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "webapp-testing": {
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "computedHash": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d",
+      "installMode": "copy",
+      "skillPath": "skills/webapp-testing/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
