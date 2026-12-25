@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  --studio-bg: #f4f6f9;
+  --studio-paper: #ffffff;
+  --studio-ink: #0f172a;
+  --studio-muted: #475569;
+  --studio-border: #dce3ec;
+  --broadcast-cobalt: #1d4ed8;
+  --on-air-crimson: #dc2626;
+  --verified-emerald: #047857;
+  --caution-amber: #b45309;
+}
+
+@layer base {
+  html {
+    background-color: var(--studio-bg);
+    color: var(--studio-ink);
+    font-family: var(--font-jakarta), "Noto Sans", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--studio-bg);
+    color: var(--studio-ink);
+  }
+
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--broadcast-cobalt);
+    outline-offset: 2px;
+  }
+}
+
+/* Modern Web Guidance: prevent background scroll chaining under native modal <dialog> */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
